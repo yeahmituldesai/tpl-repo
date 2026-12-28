@@ -7471,7 +7471,7 @@ var league_default = {
       tcp: "ssl://broker.emqx.io:8883"
     }
   ],
-  web: "https://yeahmituldesai.github.io/tpl/"
+  web: ["https://yeahmituldesai.github.io/tpl/", "https://yeahmituldesai.github.io/tpl-repo/"]
 };
 
 // src/net/mqtt.ts
@@ -7498,7 +7498,7 @@ function packet(type, head, body) {
   return out;
 }
 var Mqtt = class {
-  // not yet confirmed by the relay
+  // who waits until the relay has confirmed a subscription
   constructor(o) {
     this.o = o;
     this.up = false;
@@ -7512,6 +7512,8 @@ var Mqtt = class {
     this.closed = false;
     this.idle = false;
     this.out = /* @__PURE__ */ new Map();
+    // not yet confirmed by the relay
+    this.acks = /* @__PURE__ */ new Map();
     this.open();
   }
   open() {
@@ -7544,6 +7546,8 @@ var Mqtt = class {
     };
   }
   down() {
+    this.acks.forEach((f) => f());
+    this.acks.clear();
     this.ws = null;
     clearInterval(this.ping);
     if (this.up) {
@@ -7649,16 +7653,23 @@ var Mqtt = class {
         this.out.forEach((m2, t) => {
           if (m2.pid === id) this.out.delete(t);
         });
+      } else if (type === 9) {
+        const id = body[0] << 8 | body[1];
+        this.acks.get(id)?.();
+        this.acks.delete(id);
       }
     }
     this.buf = b.slice(p);
     return ready;
   }
+  /** Done when the relay has confirmed it. What the relay has stored for these topics arrives right after that. */
   subscribe(topics) {
-    if (this.up && topics.length) {
-      const id = this.next();
+    if (!this.up || !topics.length) return Promise.resolve();
+    const id = this.next();
+    return new Promise((ok) => {
+      this.acks.set(id, ok);
       this.ws.send(packet(130, [id >> 8, id & 255, ...topics.flatMap((t) => [...str(t), 1])]));
-    }
+    });
   }
   next() {
     this.pid = this.pid % 65e3 + 1;
@@ -7808,7 +7819,7 @@ globalThis.window = globalThis;
 var R = league_default.root;
 var PUB = process.env.VAPID_PUBLIC;
 var PRIV = process.env.VAPID_PRIVATE;
-var WHO = process.env.VAPID_SUBJECT || league_default.web;
+var WHO = process.env.VAPID_SUBJECT || league_default.web[0];
 var TEST = process.env.TPL_TEST === "1";
 var RELAYS = process.env.TPL_RELAYS ? JSON.parse(process.env.TPL_RELAYS) : league_default.relays.map((r) => ({ url: r.ws, user: r.user, pass: r.pass }));
 if (!PUB || !PRIV) {

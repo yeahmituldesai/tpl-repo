@@ -1,0 +1,11 @@
+{
+  "name": "tpl-alerts",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node index.js"
+  }
+}
